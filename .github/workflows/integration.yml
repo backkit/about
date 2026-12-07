@@ -1,0 +1,46 @@
+name: Backkit integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [24, 26]
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 10
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)'"
+          --health-interval 3s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install pinned Backkit modules
+        env:
+          BACKKIT_WORKSPACE: ${{ runner.temp }}/backkit
+        run: |
+          set -euo pipefail
+          mkdir -p "$BACKKIT_WORKSPACE"
+          while read -r repo commit; do
+            git init --quiet "$BACKKIT_WORKSPACE/$repo"
+            git -C "$BACKKIT_WORKSPACE/$repo" fetch --quiet --depth=1 "https://github.com/backkit/$repo.git" "$commit"
+            git -C "$BACKKIT_WORKSPACE/$repo" checkout --quiet --detach FETCH_HEAD
+            (cd "$BACKKIT_WORKSPACE/$repo" && npm ci)
+          done < test/revisions.txt
+      - name: Test composed app and integrations
+        env:
+          BACKKIT_WORKSPACE: ${{ runner.temp }}/backkit
+        run: |
+          python3 test/composed.py
+          timeout 45s node test/modules.js

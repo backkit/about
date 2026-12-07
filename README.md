@@ -39,3 +39,13 @@ If most of this principles matter to you, keep reading:
 
 - https://github.com/backkit/autocache
 - https://github.com/backkit/i18n
+
+## Development and integration checks
+
+Backkit apps compose modules under `services/` and register module resources under `res/`. The kernel uses `ENTRYPOINT` to select the runnable service. An app can use the same domain service from a Koa API, a CLI command, and a queue worker running in a separate process.
+
+The modernized modules target Node 24 and 26 and use `npm ci` and `npm test` from each checkout. To verify the composed workflow, run `python3 about/test/composed.py` from the directory containing the Backkit repositories. It needs a disposable local Redis instance on port 6379 and uses Redis database 13. It runs the API, CLI, worker and file migration against temporary app data.
+
+Run `node about/test/modules.js` with local Redis and MongoDB (port 27017) for additional integration checks covering Redis object storage, cache refresh, Bee and Bull, Mongoose readiness, permission revocation and YAML config.
+
+The integration workflow installs the module commits in `test/revisions.txt` and runs both fixtures on Nodes 24 and 26 with Redis 7 and MongoDB 7. Update that list when qualifying a new combination of module revisions.
